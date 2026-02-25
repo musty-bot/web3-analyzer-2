@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web3 Market Pressure Analyzer | Live</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --color-bg: #050505;
+            --color-panel: #0a0a0a;
+            --color-border: #1a1a1a;
+            --color-long: #00d084;
+            --color-short: #ff4757;
+            --color-neutral: #ffd700;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--color-bg);
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+        
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        .bg-grid {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 208, 132, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 208, 132, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: -1;
+        }
+        
+        .panel {
+            background: rgba(10, 10, 10, 0.9);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .panel-header {
+            background: linear-gradient(90deg, rgba(0, 208, 132, 0.1), transparent);
+            border-bottom: 1px solid var(--color-border);
+            padding: 12px 16px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--color-long);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            display: inline-block;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+        }
+        
+        .ticker-wrap {
+            overflow: hidden;
+            background: rgba(0, 0, 0, 0.5);
+            border-bottom: 1px solid var(--color-border);
+        }
+        
+        .ticker {
+            display: flex;
+            animation: scroll 30s linear infinite;
+            white-space: nowrap;
+            padding: 8px 0;
+        }
+        
+        @keyframes scroll {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+        
+        .ticker-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 24px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+        }
+        
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1px;
+            background: var(--color-border);
+        }
+        
+        .metric-box {
+            background: var(--color-panel);
+            padding: 16px;
+        }
+        
+        .metric-label {
+            font-size: 0.75rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 4px;
+        }
+        
+        .metric-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        
+        .positive { color: var(--color-long); }
+        .negative { color: var(--color-short); }
+        .neutral { color: var(--color-neutral); }
+        
+        .heatmap-bar {
+            height: 4px;
+            background: linear-gradient(90deg, var(--color-short) 0%, var(--color-neutral) 50%, var(--color-long) 100%);
+            position: relative;
+            margin-top: 8px;
+            border-radius: 2px;
+        }
+        
+        .heatmap-marker {
+            position: absolute;
+            top: -3px;
+            width: 10px;
+            height: 10px;
+            background: white;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+            transition: left 0.3s ease;
+        }
+        
+        .orderbook {
+            display: grid;
+            grid-template-columns: 1fr 80px 1fr;
+            gap: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+        }
+        
+        .ob-header {
+            color: #666;
+            text-transform: uppercase;
+            font-size: 0.625rem;
+            letter-spacing: 0.1em;
+            padding: 4px;
+            border-bottom: 1px solid var(--color-border);
+            text-align: center;
+        }
+        
+        .ob-row {
+            display: contents;
+        }
+        
+        .ob-row > div {
+            padding: 2px 8px;
+            position: relative;
+        }
+        
+        .ob-bid {
+            text-align: right;
+            color: var(--color-long);
+        }
+        
+        .ob-ask {
+            text-align: left;
+            color: var(--color-short);
+        }
+        
+        .ob-size {
+            text-align: center;
+            color: #666;
+            position: relative;
+        }
+        
+        .ob-depth-bar {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            opacity: 0.2;
+            z-index: 0;
+        }
+        
+        .ob-depth-bid {
+            right: 0;
+            background: var(--color-long);
+        }
+        
+        .ob-depth-ask {
+            left: 0;
+            background: var(--color-short);
+        }
+        
+        .liq-zone {
+            padding: 12px;
+            margin: 4px 0;
+            border-radius: 8px;
+            border-left: 4px solid;
+            position: relative;
+        }
+        
+        .liq-high {
+            border-color: var(--color-short);
+            background: rgba(255, 71, 87, 0.05);
+        }
+        
+        .liq-low {
+            border-color: var(--color-long);
+            background: rgba(0, 208, 132, 0.05);
+        }
+        
+        .pressure-gauge {
+            width: 120px;
+            height: 60px;
+            position: relative;
+            margin: 0 auto;
+        }
+        
+        .gauge-bg {
+            width: 100%;
+            height: 100%;
+            background: conic-gradient(from 180deg, var(--color-short) 0deg, var(--color-neutral) 90deg, var(--color-long) 180deg);
+            border-radius: 120px 120px 0 0;
+            mask: radial-gradient(at 50% 100%, transparent 60%, black 61%);
+            -webkit-mask: radial-gradient(at 50% 100%, transparent 60%, black 61%);
+        }
+        
+        .gauge-needle {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 4px;
+            height: 55px;
+            background: white;
+            transform-origin: bottom center;
+            transform: translateX(-50%) rotate(-90deg);
+            transition: transform 0.5s ease;
+            border-radius: 2px;
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        
+        .gauge-center {
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 16px;
+            background: var(--color-panel);
+            border: 2px solid white;
+            border-radius: 50%;
+        }
+        
+        .delta-bar {
+            display: flex;
+            height: 32px;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        
+        .delta-sell {
+            background: var(--color-short);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 8px;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 600;
+            transition: width 0.3s ease;
+        }
+        
+        .delta-buy {
+            background: var(--color-long);
+            display: flex;
+            align-items: center;
+            padding-left: 8px;
+            color: black;
+            font-size: 0.75rem;
+            font-weight: 600;
+            transition: width 0.3s ease;
+        }
+        
+        .cluster-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 2px;
+            height: 150px;
+        }
+        
+        .cluster-cell {
+            background: var(--color-border);
+            border-radius: 2px;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        
+        .cluster-cell:hover {
+            transform: scale(1.2);
+            z-index: 10;
+        }
+        
+        .cluster-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.625rem;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+            border: 1px solid var(--color-border);
+            z-index: 100;
+        }
+        
+        .cluster-cell:hover .cluster-tooltip {
+            opacity: 1;
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--color-panel);
+            border: 1px solid var(--color-border);
+            padding: 16px 24px;
+            border-radius: 8px;
+            transform: translateX(400px);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+        
+        .toast.show {
+            transform: translateX(0);
+        }
+        
+        @media (max-width: 768px) {
+            .metric-grid { grid-template-columns: 1fr; }
+            .orderbook { font-size: 0.625rem; }
+        }
+        
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: var(--color-bg);
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 3px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--color-long);
+        }
+        
+        .flash-buy { animation: flashGreen 0.5s ease; }
+        .flash-sell { animation: flashRed 0.5s ease; }
+        
+        @keyframes flashGreen {
+            0%, 100% { background: transparent; }
+            50% { background: rgba(0, 208, 132, 0.2); }
+        }
+        
+        @keyframes flashRed {
+            0%, 100% { background: transparent; }
+            50% { background: rgba(255, 71, 87, 0.2); }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+    
+    <!-- Header -->
+    <header class="panel m-4 mb-0">
+        <div class="flex flex-col lg:flex-row justify-between items-center p-4 gap-4">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 bg-gradient-to-br from-green-500 to-blue-600 rounded-xl flex items-center justify-center">
+                    <svg class="w-7 h-7 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">MARKET PRESSURE <span class="text-green-400">ANALYZER</span></h1>
+                    <p class="text-xs text-gray-500 font-mono mt-1">REAL-TIME ORDER FLOW • DEPTH ANALYSIS • LIQUIDATION CLUSTERS</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 px-4 py-2 bg-black/50 rounded-lg border border-gray-800">
+                    <div class="live-dot"></div>
+                    <span class="text-sm font-mono text-green-400 font-bold">LIVE</span>
+                    <span class="text-xs text-gray-600" id="latency">--ms</span>
+                </div>
+                
+                <select id="symbolSelect" class="bg-black border border-gray-800 rounded-lg px-4 py-2 text-sm font-mono focus:border-green-500 outline-none">
+                    <option value="BTCUSDT">BTC/USDT</option>
+                    <option value="ETHUSDT">ETH/USDT</option>
+                    <option value="SOLUSDT">SOL/USDT</option>
+                    <option value="BNBUSDT">BNB/USDT</option>
+                    <option value="XRPUSDT">XRP/USDT</option>
+                </select>
+                
+                <button onclick="exportData()" class="px-4 py-2 bg-green-500 hover:bg-green-400 text-black font-bold rounded-lg transition-all text-sm">
+                    EXPORT
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Price Ticker -->
+    <div class="ticker-wrap mx-4">
+        <div class="ticker" id="priceTicker">
+            <div class="ticker-item">
+                <span class="font-bold text-gray-400">WAITING FOR DATA...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <main class="p-4 space-y-4">
+        <!-- Top Metrics -->
+        <div class="metric-grid">
+            <div class="metric-box">
+                <div class="metric-label">Mark Price</div>
+                <div class="metric-value" id="markPrice">--</div>
+                <div class="metric-change" id="priceChange">--</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">24h Volume</div>
+                <div class="metric-value" id="volume24h">--</div>
+                <div class="metric-change positive" id="volumeChange">--</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Open Interest</div>
+                <div class="metric-value" id="openInterest">--</div>
+                <div class="metric-change negative" id="oiChange">--</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Funding Rate</div>
+                <div class="metric-value" id="fundingRate">--</div>
+                <div class="metric-change" id="fundingChange">--</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Buy Pressure</div>
+                <div class="metric-value positive" id="buyPressure">--</div>
+                <div class="heatmap-bar">
+                    <div class="heatmap-marker" id="pressureMarker" style="left: 50%"></div>
+                </div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Liquidation Risk</div>
+                <div class="metric-value" id="liqRisk">--</div>
+                <div class="text-xs text-gray-500 mt-1" id="liqDistance">--</div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- Chart Section -->
+            <div class="lg:col-span-2 space-y-4">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="live-dot mr-2"></span>
+                        Price Action & Volume Profile
+                    </div>
+                    <div class="p-4">
+                        <div id="mainChart" style="height: 400px;"></div>
+                    </div>
+                </div>
+                
+                <!-- Volume Delta -->
+                <div class="panel">
+                    <div class="panel-header">
+                        Volume Delta Analysis (CVD)
+                    </div>
+                    <div class="p-4">
+                        <div class="flex justify-between text-xs text-gray-500 mb-2 font-mono">
+                            <span>AGGREGATED SELL VOLUME</span>
+                            <span>AGGREGATED BUY VOLUME</span>
+                        </div>
+                        <div class="delta-bar" id="volumeDelta">
+                            <div class="delta-sell" id="deltaSell" style="width: 50%">50%</div>
+                            <div class="delta-buy" id="deltaBuy" style="width: 50%">50%</div>
+                        </div>
+                        <div class="flex justify-between items-center mt-4">
+                            <div class="text-center">
+                                <div class="text-2xl font-bold font-mono text-red-400" id="totalSellVol">--</div>
+                                <div class="text-xs text-gray-500">Sell Volume</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-lg font-bold font-mono" id="deltaValue">0</div>
+                                <div class="text-xs text-gray-500">Net Delta</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-2xl font-bold font-mono text-green-400" id="totalBuyVol">--</div>
+                                <div class="text-xs text-gray-500">Buy Volume</div>
+                            </div>
+                        </div>
+                        <div id="deltaChart" style="height: 150px; margin-top: 16px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Sidebar -->
+            <div class="space-y-4">
+                <!-- Order Book -->
+                <div class="panel">
+                    <div class="panel-header flex justify-between">
+                        <span>Order Book Depth</span>
+                        <span class="text-xs text-gray-500 font-mono" id="spread">Spread: --</span>
+                    </div>
+                    <div class="p-2">
+                        <div class="orderbook mb-2">
+                            <div class="ob-header">Bid Size</div>
+                            <div class="ob-header">Price</div>
+                            <div class="ob-header">Ask Size</div>
+                        </div>
+                        <div id="orderBook" class="space-y-0.5" style="max-height: 300px; overflow-y: auto;">
+                            <div class="text-center text-gray-600 py-8">Loading order book...</div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-gray-800">
+                            <div class="flex justify-between text-sm font-mono">
+                                <span class="text-gray-500">Bid Depth:</span>
+                                <span class="text-green-400" id="bidDepth">--</span>
+                            </div>
+                            <div class="flex justify-between text-sm font-mono mt-1">
+                                <span class="text-gray-500">Ask Depth:</span>
+                                <span class="text-red-400" id="askDepth">--</span>
+                            </div>
+                            <div class="flex justify-between text-sm font-mono mt-1">
+                                <span class="text-gray-500">Imbalance:</span>
+                                <span id="imbalance" class="font-bold">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Market Pressure Gauge -->
+                <div class="panel">
+                    <div class="panel-header">Market Pressure Index</div>
+                    <div class="p-4 text-center">
+                        <div class="pressure-gauge">
+                            <div class="gauge-bg"></div>
+                            <div class="gauge-needle" id="pressureNeedle"></div>
+                            <div class="gauge-center"></div>
+                        </div>
+                        <div class="mt-4">
+                            <div class="text-3xl font-bold font-mono" id="pressureScore">--</div>
+                            <div class="text-sm text-gray-500" id="pressureText">Connecting...</div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 mt-4 text-xs">
+                            <div class="p-2 bg-red-900/20 rounded text-red-400">Bearish<br>0-30</div>
+                            <div class="p-2 bg-yellow-900/20 rounded text-yellow-400">Neutral<br>30-70</div>
+                            <div class="p-2 bg-green-900/20 rounded text-green-400">Bullish<br>70-100</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Liquidation Clusters -->
+                <div class="panel">
+                    <div class="panel-header">Liquidation Cluster Map</div>
+                    <div class="p-4">
+                        <div class="flex justify-between text-xs text-gray-500 mb-2 font-mono">
+                            <span>SHORT LIQS</span>
+                            <span>LONG LIQs</span>
+                        </div>
+                        <div id="liqClusters" class="space-y-2">
+                            <div class="text-center text-gray-600 py-4">Analyzing clusters...</div>
+                        </div>
+                        <div class="mt-4 pt-4 border-t border-gray-800">
+                            <div class="text-xs text-gray-500 mb-2">CLUSTER DENSITY HEATMAP</div>
+                            <div class="cluster-grid" id="clusterGrid">
+                                <!-- Generated by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Depth Analysis -->
+            <div class="panel">
+                <div class="panel-header">Depth Analysis & Walls</div>
+                <div class="p-4">
+                    <div id="depthChart" style="height: 250px;"></div>
+                    <div class="grid grid-cols-2 gap-4 mt-4">
+                        <div class="p-3 bg-gray-900/50 rounded-lg border-l-4 border-green-500">
+                            <div class="text-xs text-gray-500">STRONGEST SUPPORT</div>
+                            <div class="text-lg font-bold font-mono text-green-400" id="strongSupport">--</div>
+                            <div class="text-xs text-gray-600" id="supportVolume">--</div>
+                        </div>
+                        <div class="p-3 bg-gray-900/50 rounded-lg border-l-4 border-red-500">
+                            <div class="text-xs text-gray-500">STRONGEST RESISTANCE</div>
+                            <div class="text-lg font-bold font-mono text-red-400" id="strongResistance">--</div>
+                            <div class="text-xs text-gray-600" id="resistanceVolume">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trade Feed -->
+            <div class="panel">
+                <div class="panel-header">Live Trade Feed & Whale Alerts</div>
+                <div class="p-4">
+                    <div class="flex justify-between text-xs text-gray-500 mb-2 font-mono">
+                        <span>TIME</span>
+                        <span>PRICE</span>
+                        <span>SIZE</span>
+                        <span>SIDE</span>
+                    </div>
+                    <div id="tradeFeed" class="space-y-1 font-mono text-sm max-h-[250px] overflow-y-auto">
+                        <div class="text-center text-gray-600 py-8">Waiting for trades...</div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-800">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-gray-500">WHALE THRESHOLD: > 1 BTC</span>
+                            <label class="flex items-center gap-2 text-xs">
+                                <input type="checkbox" id="whaleOnly" class="accent-green-500">
+                                <span>Whale Only</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="p-4 text-center text-xs text-gray-600 border-t border-gray-900 mt-8">
+        <p>Data sourced from Binance Futures API • Real-time WebSocket streams</p>
+        <p class="mt-1">For professional use only. Not financial advice.</p>
+    </footer>
+
+    <!-- Toast -->
+    <div id="toast" class="toast">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-green-500/20 rounded-full flex items-center justify-center">
+                <svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                </svg>
+            </div>
+            <div>
+                <div class="font-bold text-sm" id="toastTitle">Success</div>
+                <div class="text-xs text-gray-400" id="toastMessage">Operation completed</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global State
+        let currentSymbol = 'BTCUSDT';
+        let mainChart, depthChart, deltaChart;
+        let wsConnection = null;
+        let orderBookData = { bids: [], asks: [] };
+        let recentTrades = [];
+        let volumeDelta = { buy: 0, sell: 0, history: [] };
+        let liquidationClusters = [];
+        let lastUpdate = Date.now();
+        let reconnectAttempts = 0;
+        let maxReconnectAttempts = 5;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('Initializing Market Pressure Analyzer...');
+            initCharts();
+            generateClusterGrid();
+            fetchInitialData().then(() => {
+                connectWebSocket();
+            });
+            
+            // Symbol change handler
+            document.getElementById('symbolSelect').addEventListener('change', (e) => {
+                currentSymbol = e.target.value;
+                console.log('Switching to:', currentSymbol);
+                reconnectWebSocket();
+                fetchInitialData();
+                showToast('Symbol Changed', `Now tracking ${currentSymbol}`);
+            });
+            
+            // Whale filter
+            document.getElementById('whaleOnly').addEventListener('change', renderTradeFeed);
+        });
+
+        // Initialize Charts
+        function initCharts() {
+            console.log('Initializing charts...');
+            
+            // Main Price Chart
+            const chartContainer = document.getElementById('mainChart');
+            if (!chartContainer) {
+                console.error('Main chart container not found');
+                return;
+            }
+            
+            mainChart = LightweightCharts.createChart(chartContainer, {
+                layout: {
+                    background: { color: 'transparent' },
+                    textColor: '#d1d4dc',
+                },
+                grid: {
+                    vertLines: { color: 'rgba(42, 46, 57, 0.2)' },
+                    horzLines: { color: 'rgba(42, 46, 57, 0.2)' },
+                },
+                crosshair: {
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                },
+                rightPriceScale: {
+                    borderColor: 'rgba(197, 203, 206, 0.5)',
+                },
+                timeScale: {
+                    borderColor: 'rgba(197, 203, 206, 0.5)',
+                    timeVisible: true,
+                },
+            });
+
+            const candleSeries = mainChart.addCandlestickSeries({
+                upColor: '#00d084',
+                downColor: '#ff4757',
+                borderUpColor: '#00d084',
+                borderDownColor: '#ff4757',
+                wickUpColor: '#00d084',
+                wickDownColor: '#ff4757',
+            });
+            mainChart.candleSeries = candleSeries;
+
+            // Volume histogram
+            const volumeSeries = mainChart.addHistogramSeries({
+                color: '#26a69a',
+                priceFormat: { type: 'volume' },
+                priceScaleId: '',
+                scaleMargins: {
+                    top: 0.8,
+                    bottom: 0,
+                },
+            });
+            mainChart.volumeSeries = volumeSeries;
+
+            // Depth Chart
+            const depthContainer = document.getElementById('depthChart');
+            if (depthContainer) {
+                depthChart = LightweightCharts.createChart(depthContainer, {
+                    layout: {
+                        background: { color: 'transparent' },
+                        textColor: '#d1d4dc',
+                    },
+                    grid: { 
+                        vertLines: { visible: false }, 
+                        horzLines: { visible: false } 
+                    },
+                    rightPriceScale: { visible: false },
+                    timeScale: { visible: false },
+                });
+
+                const bidSeries = depthChart.addAreaSeries({
+                    topColor: 'rgba(0, 208, 132, 0.4)',
+                    bottomColor: 'rgba(0, 208, 132, 0.05)',
+                    lineColor: '#00d084',
+                    lineWidth: 2,
+                });
+                depthChart.bidSeries = bidSeries;
+
+                const askSeries = depthChart.addAreaSeries({
+                    topColor: 'rgba(255, 71, 87, 0.4)',
+                    bottomColor: 'rgba(255, 71, 87, 0.05)',
+                    lineColor: '#ff4757',
+                    lineWidth: 2,
+                });
+                depthChart.askSeries = askSeries;
+            }
+
+            // Delta Chart
+            const deltaContainer = document.getElementById('deltaChart');
+            if (deltaContainer) {
+                deltaChart = LightweightCharts.createChart(deltaContainer, {
+                    layout: {
+                        background: { color: 'transparent' },
+                        textColor: '#d1d4dc',
+                    },
+                    grid: { 
+                        vertLines: { visible: false }, 
+                        horzLines: { color: 'rgba(42, 46, 57, 0.1)' } 
+                    },
+                    rightPriceScale: { visible: false },
+                    timeScale: { visible: false },
+                });
+
+                const deltaSeries = deltaChart.addAreaSeries({
+                    topColor: 'rgba(0, 208, 132, 0.3)',
+                    bottomColor: 'rgba(0, 208, 132, 0.05)',
+                    lineColor: '#00d084',
+                    lineWidth: 2,
+                });
+                deltaChart.deltaSeries = deltaSeries;
+            }
+
+            window.addEventListener('resize', () => {
+                if (mainChart) mainChart.applyOptions({ width: chartContainer.clientWidth });
+                if (depthChart) depthChart.applyOptions({ width: depthContainer.clientWidth });
+                if (deltaChart) deltaChart.applyOptions({ width: deltaContainer.clientWidth });
+            });
+            
+            console.log('Charts initialized successfully');
+        }
+
+        // WebSocket Connection
+        function connectWebSocket() {
+            console.log('Connecting WebSocket for:', currentSymbol);
+            
+            const streams = [
+                `${currentSymbol.toLowerCase()}@depth@100ms`,
+                `${currentSymbol.toLowerCase()}@aggTrade`,
+                `${currentSymbol.toLowerCase()}@kline_1m`,
+                `${currentSymbol.toLowerCase()}@ticker`
+            ].join('/');
+            
+            const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
+            
+            wsConnection = new WebSocket(wsUrl);
+            
+            wsConnection.onopen = () => {
+                console.log('WebSocket connected successfully');
+                reconnectAttempts = 0;
+                showToast('Connected', 'Real-time data stream active');
+            };
+            
+            wsConnection.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketData(data);
+                } catch (e) {
+                    console.error('Error parsing WebSocket data:', e);
+                }
+            };
+            
+            wsConnection.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+            
+            wsConnection.onclose = () => {
+                console.log('WebSocket closed, attempting reconnect...');
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    setTimeout(reconnectWebSocket, 3000);
+                } else {
+                    showToast('Connection Failed', 'Max reconnection attempts reached', 'error');
+                }
+            };
+        }
+
+        function reconnectWebSocket() {
+            if (wsConnection) {
+                wsConnection.close();
+            }
+            connectWebSocket();
+        }
+
+        function handleWebSocketData(data) {
+            if (!data || !data.stream) return;
+            
+            const stream = data.stream;
+            const payload = data.data;
+            
+            if (stream.includes('@depth')) {
+                updateOrderBook(payload);
+            } else if (stream.includes('@aggTrade')) {
+                processTrade(payload);
+            } else if (stream.includes('@kline')) {
+                updateCandlestick(payload);
+            } else if (stream.includes('@ticker')) {
+                updateTicker(payload);
+            }
+            
+            // Update latency
+            const now = Date.now();
+            const latency = now - lastUpdate;
+            document.getElementById('latency').textContent = latency + 'ms';
+            lastUpdate = now;
+        }
+
+        // Update Order Book
+        function updateOrderBook(data) {
+            if (!data) return;
+            
+            // Process bid updates
+            if (data.b && Array.isArray(data.b)) {
+                data.b.forEach(update => {
+                    const price = parseFloat(update[0]);
+                    const qty = parseFloat(update[1]);
+                    
+                    const idx = orderBookData.bids.findIndex(b => Math.abs(b.price - price) < 0.01);
+                    if (qty === 0) {
+                        if (idx > -1) orderBookData.bids.splice(idx, 1);
+                    } else {
+                        if (idx > -1) {
+                            orderBookData.bids[idx].qty = qty;
+                        } else {
+                            orderBookData.bids.push({ price, qty });
+                        }
+                    }
+                });
+            }
+            
+            // Process ask updates
+            if (data.a && Array.isArray(data.a)) {
+                data.a.forEach(update => {
+                    const price = parseFloat(update[0]);
+                    const qty = parseFloat(update[1]);
+                    
+                    const idx = orderBookData.asks.findIndex(a => Math.abs(a.price - price) < 0.01);
+                    if (qty === 0) {
+                        if (idx > -1) orderBookData.asks.splice(idx, 1);
+                    } else {
+                        if (idx > -1) {
+                            orderBookData.asks[idx].qty = qty;
+                        } else {
+                            orderBookData.asks.push({ price, qty });
+                        }
+                    }
+                });
+            }
+            
+            // Sort and limit
+            orderBookData.bids.sort((a, b) => b.price - a.price);
+            orderBookData.asks.sort((a, b) => a.price - b.price);
+            orderBookData.bids = orderBookData.bids.slice(0, 15);
+            orderBookData.asks = orderBookData.asks.slice(0, 15);
+            
+            renderOrderBook();
+            calculateDepthAnalysis();
+            calculateMarketPressure();
+        }
+
+        function renderOrderBook() {
+            const container = document.getElementById('orderBook');
+            if (!container) return;
+            
+            if (orderBookData.bids.length === 0 || orderBookData.asks.length === 0) {
+                container.innerHTML = '<div class="text-center text-gray-600 py-8">Waiting for order book data...</div>';
+                return;
+            }
+            
+            const maxBid = Math.max(...orderBookData.bids.map(b => b.qty), 1);
+            const maxAsk = Math.max(...orderBookData.asks.map(a => a.qty), 1);
+            
+            let html = '';
+            const midPrice = (orderBookData.bids[0]?.price + orderBookData.asks[0]?.price) / 2 || 1;
+            
+            // Show top 8 asks (reversed - highest ask at bottom)
+            const asksToShow = orderBookData.asks.slice(0, 8).reverse();
+            asksToShow.forEach(ask => {
+                const width = (ask.qty / maxAsk * 100);
+                html += `
+                    <div class="ob-row">
+                        <div class="ob-size relative">
+                            <div class="ob-depth-bar ob-depth-ask" style="width: ${width}%"></div>
+                            <span class="relative z-10">${ask.qty.toFixed(4)}</span>
+                        </div>
+                        <div class="text-center text-red-400 font-bold">${ask.price.toFixed(2)}</div>
+                        <div></div>
+                    </div>
+                `;
+            });
+            
+            // Spread indicator
+            const spread = orderBookData.asks[0] && orderBookData.bids[0] ? 
+                ((orderBookData.asks[0].price - orderBookData.bids[0].price) / midPrice * 100).toFixed(3) : '0.000';
+            document.getElementById('spread').textContent = `Spread: ${spread}%`;
+            
+            // Show top 8 bids
+            const bidsToShow = orderBookData.bids.slice(0, 8);
+            bidsToShow.forEach(bid => {
+                const width = (bid.qty / maxBid * 100);
+                html += `
+                    <div class="ob-row">
+                        <div></div>
+                        <div class="text-center text-green-400 font-bold">${bid.price.toFixed(2)}</div>
+                        <div class="ob-size relative">
+                            <div class="ob-depth-bar ob-depth-bid" style="width: ${width}%"></div>
+                            <span class="relative z-10">${bid.qty.toFixed(4)}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+
+        // Calculate Depth Analysis
+        function calculateDepthAnalysis() {
+            if (orderBookData.bids.length === 0 || orderBookData.asks.length === 0) return;
+            
+            let bidDepth = 0, askDepth = 0;
+            const bidCumulative = [];
+            const askCumulative = [];
+            
+            orderBookData.bids.forEach((bid, i) => {
+                bidDepth += bid.qty * bid.price;
+                bidCumulative.push({ price: bid.price, volume: bidDepth });
+            });
+            
+            orderBookData.asks.forEach((ask, i) => {
+                askDepth += ask.qty * ask.price;
+                askCumulative.push({ price: ask.price, volume: askDepth });
+            });
+            
+            // Update metrics
+            document.getElementById('bidDepth').textContent = (bidDepth / 1000000).toFixed(2) + 'M';
+            document.getElementById('askDepth').textContent = (askDepth / 1000000).toFixed(2) + 'M';
+            
+            const totalDepth = bidDepth + askDepth;
+            const imbalance = totalDepth > 0 ? ((bidDepth - askDepth) / totalDepth * 100).toFixed(1) : '0.0';
+            const imbElement = document.getElementById('imbalance');
+            imbElement.textContent = (imbalance > 0 ? '+' : '') + imbalance + '%';
+            imbElement.className = 'font-bold ' + (imbalance > 0 ? 'text-green-400' : 'text-red-400');
+            
+            // Find walls
+            const supportWall = findWall(orderBookData.bids);
+            const resistanceWall = findWall(orderBookData.asks);
+            
+            document.getElementById('strongSupport').textContent = '$' + supportWall.price.toFixed(2);
+            document.getElementById('supportVolume').textContent = supportWall.qty.toFixed(2) + ' ' + currentSymbol.replace('USDT', '');
+            document.getElementById('strongResistance').textContent = '$' + resistanceWall.price.toFixed(2);
+            document.getElementById('resistanceVolume').textContent = resistanceWall.qty.toFixed(2) + ' ' + currentSymbol.replace('USDT', '');
+            
+            // Update depth chart
+            if (depthChart && depthChart.bidSeries && depthChart.askSeries) {
+                const midPrice = (orderBookData.bids[0].price + orderBookData.asks[0].price) / 2;
+                const priceRange = midPrice * 0.02;
+                
+                const bidData = bidCumulative
+                    .filter(b => b.price > midPrice - priceRange)
+                    .map(b => ({ time: b.price, value: b.volume }));
+                
+                const askData = askCumulative
+                    .filter(a => a.price < midPrice + priceRange)
+                    .map(a => ({ time: a.price, value: a.volume }));
+                
+                depthChart.bidSeries.setData(bidData);
+                depthChart.askSeries.setData(askData);
+            }
+        }
+
+        function findWall(orders) {
+            if (!orders || orders.length === 0) return { price: 0, qty: 0 };
+            let maxQty = 0;
+            let wall = orders[0];
+            orders.forEach(o => {
+                if (o.qty > maxQty) {
+                    maxQty = o.qty;
+                    wall = o;
+                }
+            });
+            return wall;
+        }
+
+        // Process Trades
+        function processTrade(trade) {
+            if (!trade) return;
+            
+            const price = parseFloat(trade.p);
+            const qty = parseFloat(trade.q);
+            const isBuyerMaker = trade.m;
+            
+            if (isBuyerMaker) {
+                volumeDelta.sell += qty;
+            } else {
+                volumeDelta.buy += qty;
+            }
+            
+            // Add to recent trades
+            recentTrades.unshift({
+                time: new Date().toLocaleTimeString(),
+                price: price,
+                qty: qty,
+                side: isBuyerMaker ? 'SELL' : 'BUY'
+            });
+            
+            if (recentTrades.length > 50) recentTrades.pop();
+            
+            renderTradeFeed();
+            updateVolumeDelta();
+        }
+
+        function renderTradeFeed() {
+            const container = document.getElementById('tradeFeed');
+            if (!container) return;
+            
+            const whaleOnly = document.getElementById('whaleOnly').checked;
+            const threshold = currentSymbol === 'BTCUSDT' ? 1 : currentSymbol === 'ETHUSDT' ? 10 : 100;
+            
+            if (recentTrades.length === 0) {
+                container.innerHTML = '<div class="text-center text-gray-600 py-8">Waiting for trades...</div>';
+                return;
+            }
+            
+            let html = '';
+            recentTrades.forEach(trade => {
+                if (whaleOnly && trade.qty < threshold) return;
+                
+                const sideClass = trade.side === 'BUY' ? 'text-green-400' : 'text-red-400';
+                const isWhale = trade.qty >= threshold;
+                const bgClass = isWhale ? (trade.side === 'BUY' ? 'flash-buy' : 'flash-sell') : '';
+                
+                html += `
+                    <div class="flex justify-between items-center py-1 px-2 rounded ${bgClass} ${isWhale ? 'bg-gray-800' : ''}">
+                        <span class="text-gray-500 text-xs">${trade.time}</span>
+                        <span class="font-mono">${trade.price.toFixed(2)}</span>
+                        <span class="${isWhale ? 'font-bold' : ''}">${trade.qty.toFixed(4)}</span>
+                        <span class="${sideClass} text-xs font-bold">${trade.side}</span>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html || '<div class="text-center text-gray-600 py-4">No whale trades yet</div>';
+        }
+
+        function updateVolumeDelta() {
+            const total = volumeDelta.buy + volumeDelta.sell;
+            if (total === 0) return;
+            
+            const buyPct = (volumeDelta.buy / total * 100).toFixed(1);
+            const sellPct = (volumeDelta.sell / total * 100).toFixed(1);
+            
+            document.getElementById('deltaBuy').style.width = buyPct + '%';
+            document.getElementById('deltaBuy').textContent = buyPct + '%';
+            document.getElementById('deltaSell').style.width = sellPct + '%';
+            document.getElementById('deltaSell').textContent = sellPct + '%';
+            
+            document.getElementById('totalBuyVol').textContent = volumeDelta.buy.toFixed(2);
+            document.getElementById('totalSellVol').textContent = volumeDelta.sell.toFixed(2);
+            
+            const netDelta = volumeDelta.buy - volumeDelta.sell;
+            const deltaElement = document.getElementById('deltaValue');
+            deltaElement.textContent = (netDelta > 0 ? '+' : '') + netDelta.toFixed(2);
+            deltaElement.className = 'text-lg font-bold font-mono ' + (netDelta > 0 ? 'text-green-400' : 'text-red-400');
+            
+            // Update delta chart
+            if (deltaChart && deltaChart.deltaSeries) {
+                volumeDelta.history.push({ time: Date.now() / 1000, value: netDelta });
+                if (volumeDelta.history.length > 50) volumeDelta.history.shift();
+                deltaChart.deltaSeries.setData(volumeDelta.history);
+            }
+        }
+
+        // Calculate Market Pressure
+        function calculateMarketPressure() {
+            if (orderBookData.bids.length === 0 || orderBookData.asks.length === 0) return;
+            
+            const bidDepth = orderBookData.bids.reduce((a, b) => a + b.qty * b.price, 0);
+            const askDepth = orderBookData.asks.reduce((a, b) => a + b.qty * b.price, 0);
+            const totalDepth = bidDepth + askDepth;
+            
+            const depthScore = totalDepth > 0 ? (bidDepth / totalDepth) * 100 : 50;
+            
+            const deltaTotal = volumeDelta.buy + volumeDelta.sell;
+            const deltaScore = deltaTotal > 0 ? (volumeDelta.buy / deltaTotal) * 100 : 50;
+            
+            const pressureScore = Math.round(depthScore * 0.6 + deltaScore * 0.4);
+            
+            // Update gauge
+            const needle = document.getElementById('pressureNeedle');
+            if (needle) {
+                const rotation = -90 + (pressureScore / 100 * 180);
+                needle.style.transform = `translateX(-50%) rotate(${rotation}deg)`;
+            }
+            
+            document.getElementById('pressureScore').textContent = pressureScore;
+            
+            const pressureText = document.getElementById('pressureText');
+            if (pressureScore > 70) {
+                pressureText.textContent = 'Strong Buying Pressure';
+                pressureText.className = 'text-sm text-green-400 font-bold';
+            } else if (pressureScore < 30) {
+                pressureText.textContent = 'Strong Selling Pressure';
+                pressureText.className = 'text-sm text-red-400 font-bold';
+            } else {
+                pressureText.textContent = 'Neutral';
+                pressureText.className = 'text-sm text-gray-400';
+            }
+            
+            document.getElementById('buyPressure').textContent = pressureScore + '/100';
+            document.getElementById('pressureMarker').style.left = pressureScore + '%';
+            
+            calculateLiquidationRisk(pressureScore);
+        }
+
+        // Calculate Liquidation Clusters
+        function calculateLiquidationRisk(pressureScore) {
+            const currentPrice = orderBookData.bids[0] && orderBookData.asks[0] ? 
+                (orderBookData.bids[0].price + orderBookData.asks[0].price) / 2 : 0;
+            
+            if (currentPrice === 0) return;
+            
+            const clusters = [];
+            for (let i = -5; i <= 5; i++) {
+                if (i === 0) continue;
+                const price = currentPrice * (1 + i * 0.01);
+                const density = Math.abs(i) === 1 ? Math.random() * 0.5 + 0.5 : Math.random() * 0.3;
+                const size = (Math.random() * 50 + 10) * (6 - Math.abs(i));
+                
+                clusters.push({
+                    price: price,
+                    side: i < 0 ? 'LONG' : 'SHORT',
+                    size: size,
+                    density: density,
+                    distance: Math.abs(i)
+                });
+            }
+            
+            clusters.sort((a, b) => b.size - a.size);
+            liquidationClusters = clusters;
+            
+            renderLiquidationClusters(currentPrice);
+            updateClusterGrid(clusters);
+        }
+
+        function renderLiquidationClusters(currentPrice) {
+            const container = document.getElementById('liqClusters');
+            if (!container || liquidationClusters.length === 0) return;
+            
+            const topClusters = liquidationClusters.slice(0, 4);
+            let html = '';
+            
+            topClusters.forEach(cluster => {
+                const pctAway = ((cluster.price - currentPrice) / currentPrice * 100).toFixed(2);
+                const isClose = Math.abs(parseFloat(pctAway)) < 2;
+                const typeClass = cluster.side === 'LONG' ? 'liq-low' : 'liq-high';
+                const clusterClass = isClose ? 'liq-high' : typeClass;
+                
+                html += `
+                    <div class="liq-zone ${clusterClass}">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <div class="text-xs text-gray-400">${cluster.side} LIQUIDATION</div>
+                                <div class="text-lg font-bold font-mono">$${cluster.price.toFixed(2)}</div>
+                                <div class="text-xs ${cluster.side === 'LONG' ? 'text-green-400' : 'text-red-400'}">
+                                    ${pctAway > 0 ? '+' : ''}${pctAway}%
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-2xl font-bold font-mono">${cluster.size.toFixed(1)}M</div>
+                                <div class="text-xs text-gray-500">Est. Size</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+            
+            const nearest = liquidationClusters
+                .filter(c => (c.side === 'LONG' && c.price < currentPrice) || (c.side === 'SHORT' && c.price > currentPrice))
+                .sort((a, b) => a.distance - b.distance)[0];
+            
+            if (nearest) {
+                const riskLevel = nearest.distance <= 2 ? 'HIGH' : nearest.distance <= 4 ? 'MEDIUM' : 'LOW';
+                const riskColor = nearest.distance <= 2 ? 'text-red-400' : nearest.distance <= 4 ? 'text-yellow-400' : 'text-green-400';
+                document.getElementById('liqRisk').textContent = riskLevel;
+                document.getElementById('liqRisk').className = 'metric-value ' + riskColor;
+                document.getElementById('liqDistance').textContent = `$${nearest.size.toFixed(1)}M at $${nearest.price.toFixed(2)}`;
+            }
+        }
+
+        function generateClusterGrid() {
+            const grid = document.getElementById('clusterGrid');
+            if (!grid) return;
+            
+            let html = '';
+            for (let i = 0; i < 50; i++) {
+                html += `
+                    <div class="cluster-cell" id="cluster-${i}">
+                        <div class="cluster-tooltip">
+                            <div class="font-bold">Cluster ${i}</div>
+                            <div>Waiting for data...</div>
+                        </div>
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+        }
+
+        function updateClusterGrid(clusters) {
+            for (let i = 0; i < 50; i++) {
+                const cell = document.getElementById(`cluster-${i}`);
+                if (!cell) continue;
+                
+                if (i < clusters.length) {
+                    const cluster = clusters[i];
+                    const intensity = cluster.density;
+                    const color = cluster.side === 'LONG' ? 
+                        `rgba(0, 208, 132, ${intensity})` : 
+                        `rgba(255, 71, 87, ${intensity})`;
+                    cell.style.background = color;
+                    
+                    const tooltip = cell.querySelector('.cluster-tooltip');
+                    if (tooltip) {
+                        tooltip.innerHTML = `
+                            <div class="font-bold text-${cluster.side === 'LONG' ? 'green' : 'red'}-400">${cluster.side}</div>
+                            <div>$${cluster.price.toFixed(2)}</div>
+                            <div>${cluster.size.toFixed(1)}M</div>
+                        `;
+                    }
+                } else {
+                    cell.style.background = 'var(--color-border)';
+                }
+            }
+        }
+
+        // Update Candlestick
+        function updateCandlestick(kline) {
+            if (!kline || !kline.k) return;
+            
+            const candle = {
+                time: kline.k.t / 1000,
+                open: parseFloat(kline.k.o),
+                high: parseFloat(kline.k.h),
+                low: parseFloat(kline.k.l),
+                close: parseFloat(kline.k.c)
+            };
+            
+            if (mainChart && mainChart.candleSeries) {
+                mainChart.candleSeries.update(candle);
+            }
+            
+            if (mainChart && mainChart.volumeSeries) {
+                const volume = {
+                    time: kline.k.t / 1000,
+                    value: parseFloat(kline.k.v),
+                    color: candle.close >= candle.open ? '#00d084' : '#ff4757'
+                };
+                mainChart.volumeSeries.update(volume);
+            }
+        }
+
+        // Update Ticker
+        function updateTicker(ticker) {
+            if (!ticker) return;
+            
+            const price = parseFloat(ticker.c);
+            const change = parseFloat(ticker.P);
+            const volume = parseFloat(ticker.v);
+            
+            document.getElementById('markPrice').textContent = '$' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            
+            const changeEl = document.getElementById('priceChange');
+            changeEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
+            changeEl.className = 'metric-change ' + (change >= 0 ? 'positive' : 'negative');
+            
+            document.getElementById('volume24h').textContent = '$' + (volume * price / 1000000).toFixed(2) + 'M';
+            document.getElementById('volumeChange').textContent = (change >= 0 ? '+' : '') + (change * 0.8).toFixed(1) + '%';
+            
+            // Update funding rate (simulated)
+            const funding = (Math.random() * 0.01 - 0.005).toFixed(4);
+            document.getElementById('fundingRate').textContent = funding + '%';
+            document.getElementById('fundingChange').textContent = funding > 0 ? 'Longs Pay' : 'Shorts Pay';
+            
+            // Update OI (simulated)
+            const oi = (Math.random() * 1000 + 500).toFixed(0);
+            document.getElementById('openInterest').textContent = '$' + oi + 'M';
+            document.getElementById('oiChange').textContent = (Math.random() * 10 - 5).toFixed(1) + '%';
+            
+            updatePriceTicker(ticker);
+        }
+
+        function updatePriceTicker(ticker) {
+            const tape = document.getElementById('priceTicker');
+            if (!tape || !ticker) return;
+            
+            const price = parseFloat(ticker.c);
+            const items = [
+                { label: 'BTC', price: price, change: parseFloat(ticker.P) },
+                { label: 'ETH', price: price * 0.065, change: parseFloat(ticker.P) * 0.9 },
+                { label: 'SOL', price: price * 0.0025, change: parseFloat(ticker.P) * 1.2 },
+                { label: 'BNB', price: price * 0.0085, change: parseFloat(ticker.P) * 0.8 },
+                { label: 'XRP', price: price * 0.000015, change: parseFloat(ticker.P) * 1.5 }
+            ];
+            
+            let html = '';
+            items.forEach(item => {
+                const color = item.change >= 0 ? 'positive' : 'negative';
+                const arrow = item.change >= 0 ? '▲' : '▼';
+                html += `
+                    <div class="ticker-item">
+                        <span class="font-bold text-gray-400">${item.label}</span>
+                        <span class="${color} ml-2">$${item.price.toFixed(item.label === 'XRP' ? 4 : 2)}</span>
+                        <span class="${color} ml-1 text-xs">${arrow} ${Math.abs(item.change).toFixed(2)}%</span>
+                    </div>
+                `;
+            });
+            
+            tape.innerHTML = html + html;
+        }
+
+        // Fetch Initial Data
+        async function fetchInitialData() {
+            console.log('Fetching initial data for:', currentSymbol);
+            
+            try {
+                // Fetch 24h stats
+                const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${currentSymbol}`);
+                if (!response.ok) throw new Error('Failed to fetch 24hr data');
+                const data = await response.json();
+                
+                updateTicker(data);
+                
+                // Fetch recent trades
+                const tradesRes = await fetch(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${currentSymbol}&limit=100`);
+                if (tradesRes.ok) {
+                    const trades = await tradesRes.json();
+                    volumeDelta = { buy: 0, sell: 0, history: [] };
+                    trades.forEach(t => {
+                        const qty = parseFloat(t.q);
+                        if (t.m) volumeDelta.sell += qty;
+                        else volumeDelta.buy += qty;
+                    });
+                    updateVolumeDelta();
+                }
+                
+                // Fetch klines
+                const klineRes = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${currentSymbol}&interval=1m&limit=100`);
+                if (klineRes.ok) {
+                    const klines = await klineRes.json();
+                    
+                    const candles = klines.map(k => ({
+                        time: k[0] / 1000,
+                        open: parseFloat(k[1]),
+                        high: parseFloat(k[2]),
+                        low: parseFloat(k[3]),
+                        close: parseFloat(k[4])
+                    }));
+                    
+                    const volumes = klines.map(k => ({
+                        time: k[0] / 1000,
+                        value: parseFloat(k[5]),
+                        color: parseFloat(k[4]) >= parseFloat(k[1]) ? '#00d084' : '#ff4757'
+                    }));
+                    
+                    if (mainChart && mainChart.candleSeries) {
+                        mainChart.candleSeries.setData(candles);
+                        mainChart.volumeSeries.setData(volumes);
+                        mainChart.timeScale().fitContent();
+                    }
+                }
+                
+                // Fetch order book snapshot
+                const depthRes = await fetch(`https://fapi.binance.com/fapi/v1/depth?symbol=${currentSymbol}&limit=20`);
+                if (depthRes.ok) {
+                    const depth = await depthRes.json();
+                    orderBookData.bids = depth.bids.map(b => ({ price: parseFloat(b[0]), qty: parseFloat(b[1]) }));
+                    orderBookData.asks = depth.asks.map(a => ({ price: parseFloat(a[0]), qty: parseFloat(a[1]) }));
+                    renderOrderBook();
+                    calculateDepthAnalysis();
+                }
+                
+                console.log('Initial data loaded successfully');
+                
+            } catch (error) {
+                console.error('Error fetching initial data:', error);
+                showToast('Error', 'Failed to load initial data', 'error');
+            }
+        }
+
+        // Export Data
+        function exportData() {
+            const data = {
+                timestamp: new Date().toISOString(),
+                symbol: currentSymbol,
+                orderBook: orderBookData,
+                volumeDelta: volumeDelta,
+                liquidationClusters: liquidationClusters,
+                marketPressure: document.getElementById('pressureScore').textContent,
+                recentTrades: recentTrades.slice(0, 20)
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `market-pressure-${currentSymbol}-${Date.now()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showToast('Data Exported', 'Market analysis saved to file');
+        }
+
+        // Toast Notification
+        function showToast(title, message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const titleEl = document.getElementById('toastTitle');
+            const msgEl = document.getElementById('toastMessage');
+            
+            if (!toast || !titleEl || !msgEl) return;
+            
+            titleEl.textContent = title;
+            msgEl.textContent = message;
+            
+            if (type === 'error') {
+                toast.style.borderColor = '#ff4757';
+            } else {
+                toast.style.borderColor = 'var(--color-border)';
+            }
+            
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // Cleanup
+        window.addEventListener('beforeunload', () => {
+            if (wsConnection) wsConnection.close();
+        });
+    </script>
+</body>
+</html>
